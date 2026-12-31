@@ -3,10 +3,13 @@ import aiohttp
 import asyncio
 import json
 import random
+from collections import Counter
 from byte import encrypt_api, Encrypt_ID
 from visit_count_pb2 import Info
 
 app = Flask(__name__)
+
+STATUS = Counter()  # hasil request terakhir, ditampilkan kalau gagal
 
 ALL_REGIONS = ["BD", "ID", "IND", "BR", "US", "SAC", "NA"]
 TARGET_SUCCESS = 1000
@@ -67,10 +70,12 @@ def build_headers(token, url):
 async def visit(session, url, token, uid, data):
     try:
         async with session.post(url, headers=build_headers(token, url), data=data, ssl=False, timeout=5) as resp:
+            STATUS[str(resp.status)] += 1
             if resp.status == 200:
                 return True, await resp.read()
             return False, None
-    except:
+    except Exception as e:
+        STATUS[type(e).__name__] += 1
         return False, None
 
 async def send_until_target(tokens, uid, server_name, target_success=TARGET_SUCCESS):
@@ -147,6 +152,7 @@ def process_visits(uid, region):
         return jsonify({"error": f"No valid tokens found for region {region}"}), 500
 
     print(f"Sending visits to UID: {uid} | Server: {region} | Tokens: {len(tokens)}")
+    STATUS.clear()
     total_success, total_sent, player_info = asyncio.run(
         send_until_target(tokens, uid, region, target_success=TARGET_SUCCESS)
     )
@@ -163,7 +169,9 @@ def process_visits(uid, region):
             "uid": player_info.get("uid", 0)
         }), 200
     else:
-        return jsonify({"error": "Could not decode player information"}), 500
+        return jsonify({"error": "Could not decode player information",
+                        "tokens": len(tokens), "success": total_success,
+                        "status": dict(STATUS)}), 500
 
 @app.route('/<int:uid>', methods=['GET'])
 def send_visits_auto(uid):
