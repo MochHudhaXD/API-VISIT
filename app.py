@@ -4,10 +4,20 @@ import asyncio
 import json
 import random
 from collections import Counter
-from byte import encrypt_api, Encrypt_ID
+from byte import Encrypt_ID
+from Crypto.Cipher import AES
+from Crypto.Util.Padding import pad
 from visit_count_pb2 import Info
 
 app = Flask(__name__)
+
+# key AES OB56, sama dengan yang dipakai API info & like
+AES_KEY = b'4>!?DMF*4U+:T$.4'
+AES_IV = b'tru1*eN!tIC.b}j~'
+
+def encrypt_api(plain_hex):
+    cipher = AES.new(AES_KEY, AES.MODE_CBC, AES_IV)
+    return cipher.encrypt(pad(bytes.fromhex(plain_hex), AES.block_size)).hex()
 
 STATUS = Counter()  # hasil request terakhir, ditampilkan kalau gagal
 
@@ -63,8 +73,8 @@ def build_headers(token, url):
         "X-GA": "v1 1",
         "Authorization": f"Bearer {token}",
         "Host": url.replace("https://", "").split("/")[0],
-        "Content-Type": "application/octet-stream",
-        "User-Agent": "UnityPlayer/2019.4.40f1 (UnityWebRequest/1.0, libcurl/7.80.0-DEV)"
+        "Content-Type": "application/x-www-form-urlencoded",
+        "User-Agent": "Dalvik/2.1.0 (Linux; U; Android 9; ASUS_Z01QD Build/PI)"
     }
 
 async def visit(session, url, token, uid, data):
