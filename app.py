@@ -2,6 +2,7 @@ from flask import Flask, jsonify
 import aiohttp
 import asyncio
 import json
+import random
 from byte import encrypt_api, Encrypt_ID
 from visit_count_pb2 import Info
 
@@ -55,7 +56,7 @@ def parse_protobuf_response(response_data):
 
 def build_headers(token, url):
     return {
-        "ReleaseVersion": "OB55",
+        "ReleaseVersion": "OB56",
         "X-GA": "v1 1",
         "Authorization": f"Bearer {token}",
         "Host": url.replace("https://", "").split("/")[0],
@@ -124,19 +125,20 @@ async def detect_region_async(uid):
                 print(f"[Detect] Skipping {region}: no tokens")
                 continue
             url = get_url(region)
-            try:
-                async with session.post(url, headers=build_headers(tokens[0], url), data=data, ssl=False, timeout=5) as resp:
-                    print(f"[Detect] {region} -> {resp.status}")
-                    if resp.status == 200:
-                        resp_data = await resp.read()
-                        info = Info()
-                        info.ParseFromString(resp_data)
-                        if info.AccountInfo.UID > 0:
-                            print(f"[Detect] Match: {region}")
-                            return region
-            except Exception as e:
-                print(f"[Detect] {region} error: {e}")
-                continue
+            # coba sampai 5 token acak: satu token mati jangan sampai region dianggap tidak ketemu
+            for token in random.sample(tokens, min(5, len(tokens))):
+                try:
+                    async with session.post(url, headers=build_headers(token, url), data=data, ssl=False, timeout=5) as resp:
+                        print(f"[Detect] {region} -> {resp.status}")
+                        if resp.status == 200:
+                            info = Info()
+                            info.ParseFromString(await resp.read())
+                            if info.AccountInfo.UID > 0:
+                                print(f"[Detect] Match: {region}")
+                                return region
+                            break
+                except Exception as e:
+                    print(f"[Detect] {region} error: {e}")
     return None
 
 def process_visits(uid, region):
